@@ -30,7 +30,7 @@ require (
 	github.com/libdns/route53 v1.6.0
 	github.com/libdns/tencentcloud v1.4.3
 	github.com/libdns/vultr/v2 v2.0.4
-	github.com/sagernet/sing v0.9.7-0.20261023115459-5dc452e537bf
+	github.com/sagernet/sing v0.9.7-0.20261124055526-8badbba80825
 	github.com/sagernet/sing-box v1.13.2
 	github.com/sagernet/sing-tun v0.9.7-0.20261023115432-040db71fcd33
 	github.com/shirou/gopsutil/v4 v4.26.2
@@ -95,7 +95,7 @@ require (
 	github.com/dgryski/go-metro v0.0.0-20180109044635-280f6062b5bc // indirect
 	github.com/digitalocean/godo v1.148.0 // indirect
 	github.com/ebitengine/purego v0.10.0 // indirect
-	github.com/enfein/mieru/v3 v3.29.0 // indirect
+	github.com/enfein/mieru/v3 v3.40.0 // indirect
 	github.com/felixge/httpsnoop v1.0.4 // indirect
 	github.com/florianl/go-nfqueue/v2 v2.1.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.0 // indirect
@@ -296,6 +296,10 @@ require (
 	zombiezen.com/go/capnproto2 v2.18.2+incompatible // indirect
 )
 
-replace github.com/sagernet/sing-box => github.com/oballm/sing-box v1.14.5-0.20261112085818-4cc93c971f11
+replace github.com/sagernet/sing-box => github.com/oballm/sing-box v1.14.5-0.20261202125935-68d58b6cf2be
+
+replace github.com/enfein/mieru/v3 => github.com/oballm/mieru/v3 v3.0.0-20261126152528-5c4b285c42be
+
+replace github.com/sagernet/sing-snell => github.com/oballm/sing-snell v0.0.0-20261201132852-b4478b044248
 
 replace github.com/xtls/xray-core => github.com/oballm/Xray-core v0.0.0-20261117070425-1c09a9060c35
