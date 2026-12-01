@@ -75,6 +75,36 @@ var e2eSnellMieruProtos = []e2eProto{
 			return fmt.Sprintf(`{"type":"snell","tag":"out","version":6,"server":"127.0.0.1","server_port":%d,"psk":%q,"userkey":%q}`, p, e2eSnellPSK, u)
 		},
 	},
+	{
+		// The client configuration Surge and mihomo can express: the UUID as
+		// the PSK, no user key. The node also has a node PSK.
+		name: "snell-v6-own-psk",
+		node: func(p int) *model.NodeSpec {
+			return &model.NodeSpec{Protocol: "snell", Version: 6, ListenIP: "127.0.0.1", ServerPort: p, ServerKey: e2eSnellPSK, CustomRoutes: e2eAllowLoopback}
+		},
+		outbound: func(p int, u string) string {
+			return fmt.Sprintf(`{"type":"snell","tag":"out","version":6,"server":"127.0.0.1","server_port":%d,"psk":%q}`, p, u)
+		},
+	},
+	{
+		name: "snell-v6-own-psk-reuse",
+		node: func(p int) *model.NodeSpec {
+			return &model.NodeSpec{Protocol: "snell", Version: 6, ListenIP: "127.0.0.1", ServerPort: p, ServerKey: e2eSnellPSK, CustomRoutes: e2eAllowLoopback}
+		},
+		outbound: func(p int, u string) string {
+			return fmt.Sprintf(`{"type":"snell","tag":"out","version":6,"reuse":true,"server":"127.0.0.1","server_port":%d,"psk":%q}`, p, u)
+		},
+	},
+	{
+		// A v6 default-mode node without server_key: own PSKs only.
+		name: "snell-v6-own-psk-no-node-psk",
+		node: func(p int) *model.NodeSpec {
+			return &model.NodeSpec{Protocol: "snell", Version: 6, ListenIP: "127.0.0.1", ServerPort: p, CustomRoutes: e2eAllowLoopback}
+		},
+		outbound: func(p int, u string) string {
+			return fmt.Sprintf(`{"type":"snell","tag":"out","version":6,"server":"127.0.0.1","server_port":%d,"psk":%q}`, p, u)
+		},
+	},
 }
 
 // A removed (or rotated) user's open stream must stop carrying data and
@@ -210,8 +240,9 @@ func TestE2ESnellMieruUserUpdates(t *testing.T) {
 	}
 }
 
-// A snell node without server_key has no PSK: the kernel must refuse to
-// start rather than run an inbound nobody can use.
+// A v5 snell node (the default when no version is given) without server_key
+// has no PSK: the kernel must refuse to start rather than run an inbound
+// nobody can use. A v6 default-mode node may leave it empty (snell-v6-own-psk-no-node-psk).
 func TestSnellRequiresPSK(t *testing.T) {
 	s := New(testKernelConfig(t))
 	node := &model.NodeSpec{Protocol: "snell", ListenIP: "127.0.0.1", ServerPort: freePort(t, "tcp")}

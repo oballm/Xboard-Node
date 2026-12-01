@@ -551,11 +551,18 @@ func buildMieru(base M, nc *model.NodeSpec, users []model.UserSpec) M {
 	return base
 }
 
-// buildSnell builds a multi-user snell inbound: the node-wide PSK is
-// server_key and each user logs in with its UUID as userkey (the client
-// sends it as the client ID). Version 5 (default) takes the v5 obfuscation
-// from obfs; version 6 takes its mode from snell_mode. Snell clients pair
-// version 4 with a v5 server.
+// buildSnell builds a multi-user snell inbound. Users log in two ways:
+//
+//   - with the node-wide PSK (server_key) and their UUID as userkey, sent as
+//     the client ID: sing-box clients only;
+//   - version 6 default mode: with their UUID as their own PSK, which any
+//     Snell client can do (Surge and mihomo have a single PSK setting). The
+//     server tells the PSKs apart by the start of the stream.
+//
+// A v6 default-mode node may leave server_key empty and offer only the
+// second. Version 5 (default) takes the v5 obfuscation from obfs; version 6
+// takes its mode from snell_mode. Snell clients pair version 4 with a v5
+// server.
 func buildSnell(base M, nc *model.NodeSpec, users []model.UserSpec) M {
 	base["type"] = "snell"
 	version := nc.Version
@@ -563,7 +570,10 @@ func buildSnell(base M, nc *model.NodeSpec, users []model.UserSpec) M {
 		version = 5
 	}
 	base["version"] = version
-	base["psk"] = nc.ServerKey
+	if nc.ServerKey != "" {
+		base["psk"] = nc.ServerKey
+	}
+	ownPSK := false
 	switch version {
 	case 5:
 		if nc.Obfs != "" {
@@ -573,13 +583,20 @@ func buildSnell(base M, nc *model.NodeSpec, users []model.UserSpec) M {
 		if nc.SnellMode != "" {
 			base["mode"] = nc.SnellMode
 		}
+		ownPSK = nc.SnellMode == "" || nc.SnellMode == "default"
 	}
 	userList := make([]M, 0, len(users))
 	for _, u := range users {
-		userList = append(userList, M{
-			"name":    u.UUID,
-			"userkey": u.UUID,
-		})
+		user := M{"name": u.UUID}
+		if nc.ServerKey != "" {
+			user["userkey"] = u.UUID
+		}
+		// Snell takes PSKs of 12 to 255 bytes; a user outside that can still
+		// log in with the userkey.
+		if ownPSK && len(u.UUID) >= 12 && len(u.UUID) <= 255 && u.UUID != nc.ServerKey {
+			user["psk"] = u.UUID
+		}
+		userList = append(userList, user)
 	}
 	base["users"] = userList
 	return base
