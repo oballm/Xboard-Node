@@ -243,9 +243,9 @@ func TestE2EReloadOutboundChangeRestartsKernel(t *testing.T) {
 	}
 }
 
-// A config that only fails at start (a selector member that does not exist)
-// leaves the kernel down: no rollback, so the panel sees kernel_status=false.
-// Pushing a working config starts it again.
+// A config that only fails at start (here: a listen port another socket
+// already holds) leaves the kernel down: no rollback, so the panel sees
+// kernel_status=false. Pushing a working config starts it again.
 func TestE2EReloadFailingConfigStopsKernel(t *testing.T) {
 	if testing.Short() {
 		t.Skip("e2e")
@@ -264,10 +264,14 @@ func TestE2EReloadFailingConfigStopsKernel(t *testing.T) {
 	client := startClient(t, p.outbound(port, e2eUUIDA))
 	mustFlow(t, client, src, "before")
 
-	bad := p.node(port)
-	bad.CustomOutbounds = []model.OutboundConfig{selectorOutbound("via", "no-such-outbound")}
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	bad := p.node(taken.Addr().(*net.TCPAddr).Port) // bind fails at start
 	if err := s.Reload(bad, []model.UserSpec{userA}, cert); err == nil {
-		t.Fatal("Reload accepted a selector with a missing member")
+		t.Fatal("Reload accepted a config whose listener cannot bind")
 	}
 	if s.IsRunning() {
 		t.Fatal("kernel still running after a config that fails to start")
@@ -278,6 +282,43 @@ func TestE2EReloadFailingConfigStopsKernel(t *testing.T) {
 		t.Fatalf("start with the fixed config: %v", err)
 	}
 	mustFlowAfterRestart(t, client, src, "after the fixed config")
+}
+
+// A config sing-box rejects while building the box (since 1.14.7 that
+// includes an outbound group whose member does not exist: outbound
+// dependencies are resolved in Initialize, not at start) is refused before
+// the running kernel is touched, so the node keeps serving the old config.
+func TestE2EReloadInvalidConfigKeepsKernel(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	p := e2eProtos[1]
+	src := startSource(t)
+	userA := model.UserSpec{ID: 1, UUID: e2eUUIDA}
+	cert := selfSignedCert(t)
+	s := New(testKernelConfig(t))
+	port := freePort(t, "tcp")
+	good := p.node(port)
+	if err := s.Start(good, []model.UserSpec{userA}, cert); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Stop)
+	client := startClient(t, p.outbound(port, e2eUUIDA))
+	open := mustFlow(t, client, src, "before")
+	boxBefore := s.box
+
+	bad := p.node(port)
+	bad.CustomOutbounds = []model.OutboundConfig{selectorOutbound("via", "no-such-outbound")}
+	if err := s.Reload(bad, []model.UserSpec{userA}, cert); err == nil {
+		t.Fatal("Reload accepted a selector with a missing member")
+	}
+	if !s.IsRunning() || s.box != boxBefore {
+		t.Fatal("an invalid config replaced or stopped the running kernel")
+	}
+	if !open.flowing(time.Second) {
+		t.Fatalf("open stream broke on an invalid config (err=%v)", open.err.Load())
+	}
+	mustFlow(t, client, src, "new stream after the invalid config")
 }
 
 // A restart closes connections a client keeps across requests (an anytls
